@@ -1,0 +1,57 @@
+name: deploy
+
+# Build the docs of ClimateImpactLab/impact_regions from its main branch and publish them
+# to GitHub Pages, once a day and on request.
+on:
+  workflow_dispatch:
+  schedule:
+    # Every day at 06:00 UTC.
+    - cron: "0 6 * * *"
+
+permissions:
+  contents: read
+
+# Publish one site at a time, and let a run that has started finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  # Keep the uv version the same as in the workflows of impact_regions.
+  UV_VERSION: "0.13.9"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      # Read the private repository with a token that can only read its contents. The token
+      # is not kept in the folder after the step.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ClimateImpactLab/impact_regions
+          ref: main
+          token: ${{ secrets.SOURCE_TOKEN }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - name: Build the docs
+        run: uv run --locked mkdocs build --strict
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+
+  # Publish the built site. No branch holds it.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
